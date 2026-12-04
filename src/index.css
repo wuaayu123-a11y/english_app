@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.duo-btn {
+  @apply transition-all active:translate-y-[3px] active:shadow-none font-bold rounded-2xl;
+}
+
+.duo-card {
+  @apply bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-3xl;
+}
+
+/* 隐藏横向滚动条但保留滚动能力 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

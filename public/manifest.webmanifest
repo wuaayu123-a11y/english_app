@@ -1,0 +1,18 @@
+{
+  "name": "FluencyQuest 英语成长乐园",
+  "short_name": "FluencyQuest",
+  "description": "零 API 依赖的全栈英语成长与好友联机 Web App",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#58CC02",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
