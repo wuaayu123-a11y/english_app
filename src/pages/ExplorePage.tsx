@@ -14,7 +14,6 @@ import { SEED_VIDEOS, SEED_ARTICLES } from '../data/seedData';
 import { Level, MaterialCategory, VideoMaterial, ArticleMaterial } from '../types';
 import { InteractiveText } from '../components/InteractiveText';
 import { ShadowingRecorder } from '../components/ShadowingRecorder';
-import { CartoonStage } from '../components/CartoonStage';
 import { speakText, stopSpeaking } from '../utils/speech';
 import { useApp } from '../context/AppContext';
 import { soundEngine } from '../utils/sound';
@@ -145,8 +144,6 @@ export const ExplorePage: React.FC = () => {
     setCatFilter('article');
   };
 
-  const currentLine = activeVideo?.lines[currentLineIdx];
-
   return (
     <div className="space-y-4">
       {/* 顶部双维筛选 */}
@@ -192,59 +189,41 @@ export const ExplorePage: React.FC = () => {
         </div>
       </div>
 
-      {/* 正在精听的视频播放器（含真实视频画面 + 底部电影字幕叠加） */}
+      {/* 歌词式精听播放器（清爽无黑框，高亮跟随当前句） */}
       {activeVideo && catFilter !== 'article' && (
         <section className="duo-card overflow-hidden">
-          {/* 16:9 可爱卡通动画剧场播放区（零网络依赖，永远流畅不黑屏） */}
-          <div
-            onClick={togglePlayVideo}
-            className="relative aspect-video w-full overflow-hidden cursor-pointer"
-          >
-            <CartoonStage
-              category={activeVideo.category}
-              isPlaying={isPlaying}
-              lineIndex={currentLineIdx}
-              accentColor={activeVideo.accentColor}
-            />
-
-            {/* 顶部信息角标 */}
-            <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
-              <span className="px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-xs text-white text-[11px] font-black">
-                {activeVideo.level} · {activeVideo.title}
-              </span>
-              <span className="px-2 py-1 rounded-full bg-black/60 text-white text-[10px] font-bold">
-                {rate}x
+          <div className={`p-5 bg-gradient-to-r ${activeVideo.accentColor} text-white space-y-3`}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={`w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center text-2xl shrink-0 ${isPlaying ? 'animate-pulse' : ''}`}>
+                  {activeVideo.coverEmoji}
+                </div>
+                <div className="min-w-0">
+                  <span className="px-2 py-0.5 rounded-md bg-white/20 text-[11px] font-black">
+                    {activeVideo.level} · {activeVideo.subtitle}
+                  </span>
+                  <h2 className="text-base sm:text-lg font-black truncate mt-0.5">
+                    {activeVideo.title}
+                  </h2>
+                </div>
+              </div>
+              <span className="text-xs font-black bg-white/20 px-2.5 py-1 rounded-full shrink-0">
+                {currentLineIdx + 1} / {activeVideo.lines.length}
               </span>
             </div>
 
-            {/* 未播放时的中间大播放按钮 */}
-            {!isPlaying && (
-              <button
-                onClick={togglePlayVideo}
-                className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-duo-green/95 text-white flex items-center justify-center shadow-xl hover:scale-105 transition-transform"
-                aria-label="播放视频"
-              >
-                <Play className="w-7 h-7 fill-current ml-0.5" />
-              </button>
-            )}
+            {/* 歌词进度条 */}
+            <div className="h-1.5 rounded-full bg-white/25 overflow-hidden">
+              <div
+                className="h-full bg-white rounded-full transition-all duration-300"
+                style={{
+                  width: `${Math.round(((currentLineIdx + 1) / activeVideo.lines.length) * 100)}%`,
+                }}
+              />
+            </div>
 
-            {/* 电影级底部实时字幕叠加 */}
-            {currentLine && subMode !== 'blind' && (
-              <div className="absolute bottom-2 inset-x-3 bg-black/70 backdrop-blur-xs rounded-xl px-3 py-2 text-center pointer-events-none">
-                <div className="text-xs sm:text-sm font-extrabold text-white leading-snug">
-                  {currentLine.en}
-                </div>
-                {subMode === 'bilingual' && (
-                  <div className="text-[11px] text-amber-300 font-bold mt-0.5">
-                    {currentLine.zh}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* 播放控制条 */}
-          <div className={`px-4 py-3 bg-gradient-to-r ${activeVideo.accentColor} text-white flex flex-wrap items-center gap-2`}>
+            {/* 播放控制条 */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               onClick={togglePlayVideo}
               className="px-4 py-2 rounded-2xl bg-white text-slate-900 font-black text-xs flex items-center gap-1.5 shadow-sm"
@@ -293,10 +272,11 @@ export const ExplorePage: React.FC = () => {
             >
               <Mic className="w-3.5 h-3.5" /> {shadowingMode ? '跟读模式：开启' : '一键跟读模式'}
             </button>
+            </div>
           </div>
 
-          {/* 字幕列表（支持划词 + 语法🔍 + 跟读） */}
-          <div className="p-4 space-y-3">
+          {/* 歌词式滚动字幕列表（当前句高亮放大，支持划词 + 语法🔍 + 跟读） */}
+          <div className="p-4 space-y-2.5">
             {activeVideo.lines.map((line, idx) => {
               const active = idx === currentLineIdx;
               return (
@@ -306,10 +286,10 @@ export const ExplorePage: React.FC = () => {
                     setCurrentLineIdx(idx);
                     speakText(line.en, { rate });
                   }}
-                  className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer space-y-2 ${
+                  className={`p-4 rounded-2xl border-2 transition-all cursor-pointer space-y-1.5 ${
                     active
-                      ? 'border-duo-blue bg-sky-50/70 dark:bg-sky-950/30'
-                      : 'border-slate-100 dark:border-slate-800 hover:border-slate-200'
+                      ? 'border-duo-blue bg-sky-50/90 dark:bg-sky-950/40 shadow-sm'
+                      : 'border-transparent bg-slate-50/70 dark:bg-slate-800/40 opacity-75 hover:opacity-100'
                   }`}
                 >
                   {subMode === 'blind' ? (
@@ -322,7 +302,7 @@ export const ExplorePage: React.FC = () => {
                         sentence={line.en}
                         highlights={line.highlights}
                         grammarPreset={line.grammar}
-                        className="text-sm font-bold"
+                        className={active ? 'text-base font-black' : 'text-sm font-bold'}
                       />
                       {subMode === 'bilingual' && (
                         <div className="text-xs text-slate-500 dark:text-slate-400">{line.zh}</div>
