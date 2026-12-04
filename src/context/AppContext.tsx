@@ -40,57 +40,69 @@ interface AppContextValue {
   equipFrame: (frame: string) => void;
   addCustomArticle: (title: string, content: string, level: Level) => void;
   setProfileLevel: (level: Level) => void;
+  updateProfileInfo: (nickname: string, avatarEmoji: string) => void;
+  needsOnboarding: boolean;
+  completeOnboarding: (data: { nickname: string; avatarEmoji: string; level: Level }) => void;
 }
 
-const STORAGE_KEY_PROFILE = 'fq_user_profile_v1';
-const STORAGE_KEY_CARDS = 'fq_vocab_cards_v1';
+const STORAGE_KEY_PROFILE = 'fq_user_profile_v2';
+const STORAGE_KEY_ONBOARDED = 'fq_onboarded_v2';
+const STORAGE_KEY_CARDS = 'fq_vocab_cards_v2';
 const STORAGE_KEY_ARTICLES = 'fq_custom_articles_v1';
 const STORAGE_KEY_THEME = 'fq_dark_mode_v1';
 
 function buildInitialHeatmap(): Record<string, number> {
-  const map: Record<string, number> = {};
-  const today = new Date();
-  for (let i = 20; i >= 1; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
-    map[key] = (i * 7) % 5 === 0 ? 0 : ((i % 4) + 1);
-  }
-  map[today.toISOString().slice(0, 10)] = 2;
-  return map;
+  const today = new Date().toISOString().slice(0, 10);
+  return { [today]: 1 };
 }
 
-const DEFAULT_PROFILE: UserProfile = {
-  id: 'demo-user-01',
-  nickname: 'Alex 成长中',
-  friendCode: 'FQ-8829',
-  avatarEmoji: '🦊',
-  avatarFrame: 'default',
-  level: 'L2',
-  xp: 360,
-  streak: 7,
-  freezeCards: 2,
-  ieltsEstimate: 6.0,
-  listeningMinutes: 145,
-  masteredPatterns: 18,
-  heatmap: buildInitialHeatmap(),
-  dailySteps: {
-    step1Vault: false,
-    step2Explore: false,
-    step3Speak: false,
-  },
-  unlockedFrames: ['default'],
-};
+function generateFriendCode(seed?: string): string {
+  if (seed) {
+    let hash = 0;
+    for (let i = 0; i < seed.length; i++) {
+      hash = (hash * 31 + seed.charCodeAt(i)) % 9000;
+    }
+    return `FQ-${1000 + Math.abs(hash)}`;
+  }
+  return `FQ-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+function createInitialProfile(): UserProfile {
+  return {
+    id: `user-${Math.random().toString(36).slice(2, 10)}`,
+    nickname: `英语探索者${Math.floor(100 + Math.random() * 900)}`,
+    friendCode: generateFriendCode(),
+    avatarEmoji: '🦊',
+    avatarFrame: 'default',
+    level: 'L1',
+    xp: 0,
+    streak: 1,
+    freezeCards: 1,
+    ieltsEstimate: 5.0,
+    listeningMinutes: 0,
+    masteredPatterns: 0,
+    heatmap: buildInitialHeatmap(),
+    dailySteps: {
+      step1Vault: false,
+      step2Explore: false,
+      step3Speak: false,
+    },
+    unlockedFrames: ['default'],
+  };
+}
 
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [needsOnboarding, setNeedsOnboarding] = useState<boolean>(
+    () => localStorage.getItem(STORAGE_KEY_ONBOARDED) !== 'true'
+  );
   const [profile, setProfile] = useState<UserProfile>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_PROFILE);
-      return saved ? { ...DEFAULT_PROFILE, ...JSON.parse(saved) } : DEFAULT_PROFILE;
+      return saved ? { ...createInitialProfile(), ...JSON.parse(saved) } : createInitialProfile();
     } catch {
-      return DEFAULT_PROFILE;
+      return createInitialProfile();
     }
   });
 
@@ -151,6 +163,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setProfile((prev) => ({
           ...prev,
           id: data.user!.id,
+          friendCode: generateFriendCode(data.user!.id),
           nickname: data.user!.user_metadata?.nickname || data.user!.email?.split('@')[0] || prev.nickname,
         }));
       }
@@ -334,6 +347,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setProfile((prev) => ({ ...prev, level }));
   }, []);
 
+  const updateProfileInfo = useCallback((nickname: string, avatarEmoji: string) => {
+    setProfile((prev) => ({
+      ...prev,
+      nickname: nickname.trim() || prev.nickname,
+      avatarEmoji,
+    }));
+    soundEngine.playSuccess();
+  }, []);
+
+  const completeOnboarding = useCallback(
+    (data: { nickname: string; avatarEmoji: string; level: Level }) => {
+      const ieltsMap: Record<Level, number> = { L1: 5.0, L2: 5.5, L3: 6.5, L4: 7.0 };
+      setProfile((prev) => ({
+        ...prev,
+        nickname: data.nickname,
+        avatarEmoji: data.avatarEmoji,
+        level: data.level,
+        ieltsEstimate: ieltsMap[data.level],
+        xp: prev.xp + 50,
+      }));
+      localStorage.setItem(STORAGE_KEY_ONBOARDED, 'true');
+      setNeedsOnboarding(false);
+    },
+    []
+  );
+
   // 合并 SEED_ARTICLES 以确保类型引用完整
   void SEED_ARTICLES;
 
@@ -361,6 +400,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         equipFrame,
         addCustomArticle,
         setProfileLevel,
+        updateProfileInfo,
+        needsOnboarding,
+        completeOnboarding,
       }}
     >
       {children}

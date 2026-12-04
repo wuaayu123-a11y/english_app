@@ -39,6 +39,7 @@ export interface VideoMaterial {
   coverEmoji: string;
   accentColor: string;
   sourceNote: string;
+  videoUrl?: string;
   lines: SubtitleLine[];
 }
 

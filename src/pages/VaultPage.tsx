@@ -8,7 +8,7 @@ import { soundEngine } from '../utils/sound';
 import { InteractiveText } from '../components/InteractiveText';
 import { VocabCard } from '../types';
 
-type QuizType = 'listen_arrange' | 'cloze' | 'zh_to_en';
+type QuizType = 'listen_arrange' | 'cloze' | 'zh_to_en' | 'spelling';
 
 interface QuizItem {
   card: VocabCard;
@@ -24,6 +24,7 @@ export const VaultPage: React.FC = () => {
   const [stepIdx, setStepIdx] = useState(0);
   const [selectedWords, setSelectedWords] = useState<string[]>([]);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
+  const [spellingInput, setSpellingInput] = useState('');
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null);
   const [sessionDone, setSessionDone] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -34,8 +35,8 @@ export const VaultPage: React.FC = () => {
   );
 
   const startQuiz = () => {
-    const pool = (dueCards.length > 0 ? dueCards : cards).slice(0, 5);
-    const types: QuizType[] = ['listen_arrange', 'cloze', 'zh_to_en'];
+    const pool = (dueCards.length > 0 ? dueCards : cards).slice(0, 6);
+    const types: QuizType[] = ['spelling', 'listen_arrange', 'cloze', 'zh_to_en'];
     const items: QuizItem[] = pool.map((card, i) => {
       const t = types[i % types.length];
       return {
@@ -49,11 +50,14 @@ export const VaultPage: React.FC = () => {
     setStepIdx(0);
     setSelectedWords([]);
     setSelectedOption(null);
+    setSpellingInput('');
     setFeedback(null);
     setSessionDone(false);
     setQuizActive(true);
     if (items[0]?.type === 'listen_arrange') {
       speakText(items[0].card.exampleEn);
+    } else if (items[0]?.type === 'spelling') {
+      speakText(items[0].card.word);
     }
   };
 
@@ -62,7 +66,9 @@ export const VaultPage: React.FC = () => {
   const handleCheck = () => {
     if (!currentItem) return;
     let isCorrect = false;
-    if (currentItem.type === 'cloze' && currentItem.cloze) {
+    if (currentItem.type === 'spelling') {
+      isCorrect = spellingInput.trim().toLowerCase() === currentItem.card.word.toLowerCase();
+    } else if (currentItem.type === 'cloze' && currentItem.cloze) {
       isCorrect =
         selectedOption?.toLowerCase() === currentItem.cloze.correctAnswer.toLowerCase();
     } else {
@@ -97,9 +103,12 @@ export const VaultPage: React.FC = () => {
     setStepIdx(nextIdx);
     setSelectedWords([]);
     setSelectedOption(null);
+    setSpellingInput('');
     setFeedback(null);
     if (quizItems[nextIdx]?.type === 'listen_arrange') {
       speakText(quizItems[nextIdx].card.exampleEn);
+    } else if (quizItems[nextIdx]?.type === 'spelling') {
+      speakText(quizItems[nextIdx].card.word);
     }
   };
 
@@ -160,13 +169,16 @@ export const VaultPage: React.FC = () => {
               <div className="my-auto space-y-6">
                 <div>
                   <span className="px-2.5 py-1 rounded-full text-xs font-black bg-sky-100 dark:bg-sky-900/50 text-duo-blue">
-                    {currentItem.type === 'listen_arrange'
+                    {currentItem.type === 'spelling'
+                      ? '⌨️ 听音单词拼写'
+                      : currentItem.type === 'listen_arrange'
                       ? '🎧 听音拼句'
                       : currentItem.type === 'cloze'
                       ? '🧩 语境完形（词形考察）'
                       : '🇨🇳 中译英拼句'}
                   </span>
                   <h2 className="text-lg font-black mt-3">
+                    {currentItem.type === 'spelling' && `请拼写「${currentItem.card.meaning}」`}
                     {currentItem.type === 'listen_arrange' && '点击播放音频，按顺序拼接听到的句子'}
                     {currentItem.type === 'cloze' && '选择最符合语境与词形变化的选项'}
                     {currentItem.type === 'zh_to_en' && currentItem.card.exampleZh}
@@ -182,7 +194,44 @@ export const VaultPage: React.FC = () => {
                   </button>
                 )}
 
-                {currentItem.type === 'cloze' && currentItem.cloze ? (
+                {currentItem.type === 'spelling' ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => speakText(currentItem.card.word)}
+                        className="px-4 py-2.5 duo-btn bg-duo-blue text-white shadow-duo-blue inline-flex items-center gap-2 text-xs"
+                      >
+                        <Volume2 className="w-4 h-4" /> 听单词发音
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpellingInput((prev) =>
+                            prev.length < currentItem.card.word.length
+                              ? currentItem.card.word.slice(0, prev.length + 1)
+                              : prev
+                          )
+                        }
+                        className="px-3.5 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-duo-orange text-xs font-extrabold"
+                      >
+                        💡 提示一个字母
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      autoFocus
+                      disabled={feedback !== null}
+                      placeholder={`共 ${currentItem.card.word.length} 个字母（${currentItem.card.word[0]}...）`}
+                      value={spellingInput}
+                      onChange={(e) => setSpellingInput(e.target.value)}
+                      className="w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-lg font-black tracking-wider text-center focus:outline-none focus:border-duo-blue"
+                    />
+                    <div className="text-xs text-slate-400 text-center">
+                      音标：{currentItem.card.phonetic || `/${currentItem.card.word}/`} · 语块参考：{currentItem.card.formsSummary}
+                    </div>
+                  </div>
+                ) : currentItem.type === 'cloze' && currentItem.cloze ? (
                   <div className="space-y-4">
                     <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 text-base font-bold">
                       {currentItem.cloze.maskedSentence}
@@ -274,7 +323,12 @@ export const VaultPage: React.FC = () => {
                     <span className="text-duo-green">✨ 太棒了！+15 XP</span>
                   ) : (
                     <div className="text-duo-red">
-                      正确答案：<span className="underline">{currentItem.card.exampleEn}</span>
+                      正确答案：
+                      <span className="underline">
+                        {currentItem.type === 'spelling'
+                          ? currentItem.card.word
+                          : currentItem.card.exampleEn}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -284,7 +338,11 @@ export const VaultPage: React.FC = () => {
                 <button
                   onClick={handleCheck}
                   disabled={
-                    currentItem?.type === 'cloze' ? !selectedOption : selectedWords.length === 0
+                    currentItem?.type === 'spelling'
+                      ? !spellingInput.trim()
+                      : currentItem?.type === 'cloze'
+                      ? !selectedOption
+                      : selectedWords.length === 0
                   }
                   className="w-full py-3.5 duo-btn bg-duo-green text-white shadow-duo-green disabled:opacity-40"
                 >

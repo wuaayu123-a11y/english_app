@@ -56,6 +56,7 @@ export const ExplorePage: React.FC = () => {
 
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const allArticles = [...customArticles, ...SEED_ARTICLES];
 
@@ -71,12 +72,23 @@ export const ExplorePage: React.FC = () => {
       (catFilter === 'ALL' || catFilter === 'article')
   );
 
-  // 清理语音播放
   useEffect(() => {
     return () => {
       stopSpeaking();
     };
   }, []);
+
+  // 同步 HTML5 视频画面播放/暂停
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    vid.playbackRate = rate;
+    if (isPlaying) {
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+  }, [isPlaying, rate, activeVideo?.id]);
 
   const playVideoLine = (video: VideoMaterial, idx: number) => {
     if (idx >= video.lines.length) {
@@ -93,7 +105,6 @@ export const ExplorePage: React.FC = () => {
       onEnd: () => {
         if (!isPlayingRef.current) return;
         if (shadowingMode) {
-          // 跟读模式下每句播完自动暂停
           setIsPlaying(false);
           return;
         }
@@ -146,6 +157,8 @@ export const ExplorePage: React.FC = () => {
     setCatFilter('article');
   };
 
+  const currentLine = activeVideo?.lines[currentLineIdx];
+
   return (
     <div className="space-y-4">
       {/* 顶部双维筛选 */}
@@ -191,72 +204,114 @@ export const ExplorePage: React.FC = () => {
         </div>
       </div>
 
-      {/* 正在精听的视频播放器 */}
+      {/* 正在精听的视频播放器（含真实视频画面 + 底部电影字幕叠加） */}
       {activeVideo && catFilter !== 'article' && (
         <section className="duo-card overflow-hidden">
-          <div className={`p-5 bg-gradient-to-r ${activeVideo.accentColor} text-white`}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="px-2 py-0.5 rounded-md bg-white/20 text-[11px] font-black">
-                  {activeVideo.level} · {activeVideo.subtitle}
-                </span>
-                <h2 className="text-lg font-black mt-1.5">{activeVideo.title}</h2>
-                <p className="text-xs opacity-90 mt-0.5">{activeVideo.sourceNote}</p>
+          {/* 16:9 影院级视频播放区 */}
+          <div className="relative bg-slate-950 aspect-video w-full overflow-hidden">
+            {activeVideo.videoUrl ? (
+              <video
+                ref={videoRef}
+                key={activeVideo.id}
+                src={activeVideo.videoUrl}
+                muted
+                loop
+                playsInline
+                onClick={togglePlayVideo}
+                className="w-full h-full object-cover cursor-pointer"
+              />
+            ) : (
+              <div className={`w-full h-full bg-gradient-to-br ${activeVideo.accentColor} flex items-center justify-center text-6xl`}>
+                {activeVideo.coverEmoji}
               </div>
-              <div className="text-4xl">{activeVideo.coverEmoji}</div>
+            )}
+
+            {/* 顶部信息角标 */}
+            <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
+              <span className="px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-xs text-white text-[11px] font-black">
+                {activeVideo.level} · {activeVideo.title}
+              </span>
+              <span className="px-2 py-1 rounded-full bg-black/60 text-white text-[10px] font-bold">
+                {rate}x
+              </span>
             </div>
 
-            {/* 播放控制条 */}
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            {/* 未播放时的中间大播放按钮 */}
+            {!isPlaying && (
               <button
                 onClick={togglePlayVideo}
-                className="px-4 py-2 rounded-2xl bg-white text-slate-900 font-black text-xs flex items-center gap-1.5 shadow-sm"
+                className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-duo-green/95 text-white flex items-center justify-center shadow-xl hover:scale-105 transition-transform"
+                aria-label="播放视频"
               >
-                {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
-                {isPlaying ? '暂停' : '播放精听'}
+                <Play className="w-7 h-7 fill-current ml-0.5" />
               </button>
+            )}
 
-              <button
-                onClick={() => setLoopLine((v) => !v)}
-                className={`px-3 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1 ${
-                  loopLine ? 'bg-slate-900 text-white' : 'bg-white/20 text-white'
-                }`}
-              >
-                <Repeat className="w-3.5 h-3.5" /> 单句循环
-              </button>
+            {/* 电影级底部实时字幕叠加 */}
+            {currentLine && subMode !== 'blind' && (
+              <div className="absolute bottom-2 inset-x-3 bg-black/70 backdrop-blur-xs rounded-xl px-3 py-2 text-center pointer-events-none">
+                <div className="text-xs sm:text-sm font-extrabold text-white leading-snug">
+                  {currentLine.en}
+                </div>
+                {subMode === 'bilingual' && (
+                  <div className="text-[11px] text-amber-300 font-bold mt-0.5">
+                    {currentLine.zh}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
-              <button
-                onClick={() => {
-                  const next = rate === 1.0 ? 0.75 : rate === 0.75 ? 1.25 : 1.0;
-                  setRate(next);
-                }}
-                className="px-3 py-2 rounded-2xl bg-white/20 text-white text-xs font-extrabold"
-              >
-                {rate}x 语速
-              </button>
+          {/* 播放控制条 */}
+          <div className={`px-4 py-3 bg-gradient-to-r ${activeVideo.accentColor} text-white flex flex-wrap items-center gap-2`}>
+            <button
+              onClick={togglePlayVideo}
+              className="px-4 py-2 rounded-2xl bg-white text-slate-900 font-black text-xs flex items-center gap-1.5 shadow-sm"
+            >
+              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
+              {isPlaying ? '暂停' : '播放精听'}
+            </button>
 
-              <button
-                onClick={() =>
-                  setSubMode((m) => (m === 'bilingual' ? 'en' : m === 'en' ? 'blind' : 'bilingual'))
-                }
-                className="px-3 py-2 rounded-2xl bg-white/20 text-white text-xs font-extrabold flex items-center gap-1"
-              >
-                {subMode === 'blind' ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                {subMode === 'bilingual' ? '双语字幕' : subMode === 'en' ? '纯英字幕' : '盲听模式'}
-              </button>
+            <button
+              onClick={() => setLoopLine((v) => !v)}
+              className={`px-3 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1 ${
+                loopLine ? 'bg-slate-900 text-white' : 'bg-white/20 text-white'
+              }`}
+            >
+              <Repeat className="w-3.5 h-3.5" /> 单句循环
+            </button>
 
-              <button
-                onClick={() => {
-                  soundEngine.playClick();
-                  setShadowingMode((v) => !v);
-                }}
-                className={`px-3 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1 ${
-                  shadowingMode ? 'bg-duo-orange text-white shadow-sm' : 'bg-white/20 text-white'
-                }`}
-              >
-                <Mic className="w-3.5 h-3.5" /> {shadowingMode ? '跟读模式：开启' : '一键跟读模式'}
-              </button>
-            </div>
+            <button
+              onClick={() => {
+                const next = rate === 1.0 ? 0.75 : rate === 0.75 ? 1.25 : 1.0;
+                setRate(next);
+              }}
+              className="px-3 py-2 rounded-2xl bg-white/20 text-white text-xs font-extrabold"
+            >
+              {rate}x 语速
+            </button>
+
+            <button
+              onClick={() =>
+                setSubMode((m) => (m === 'bilingual' ? 'en' : m === 'en' ? 'blind' : 'bilingual'))
+              }
+              className="px-3 py-2 rounded-2xl bg-white/20 text-white text-xs font-extrabold flex items-center gap-1"
+            >
+              {subMode === 'blind' ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {subMode === 'bilingual' ? '双语字幕' : subMode === 'en' ? '纯英字幕' : '盲听模式'}
+            </button>
+
+            <button
+              onClick={() => {
+                soundEngine.playClick();
+                setShadowingMode((v) => !v);
+              }}
+              className={`px-3 py-2 rounded-2xl text-xs font-extrabold flex items-center gap-1 ${
+                shadowingMode ? 'bg-duo-orange text-white shadow-sm' : 'bg-white/20 text-white'
+              }`}
+            >
+              <Mic className="w-3.5 h-3.5" /> {shadowingMode ? '跟读模式：开启' : '一键跟读模式'}
+            </button>
           </div>
 
           {/* 字幕列表（支持划词 + 语法🔍 + 跟读） */}

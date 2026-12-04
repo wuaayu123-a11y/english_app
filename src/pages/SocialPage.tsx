@@ -62,7 +62,9 @@ const INITIAL_MESSAGES: ChatMessage[] = [
 export const SocialPage: React.FC = () => {
   const { profile, addVocabCard } = useApp();
   const [tab, setTab] = useState<'friends' | 'games' | 'board'>('friends');
-  const [roomCode, setRoomCode] = useState('4829');
+  const [roomCode, setRoomCode] = useState(() =>
+    String(Math.floor(1000 + Math.random() * 9000))
+  );
   const [friends, setFriends] = useState<FriendItem[]>(INITIAL_FRIENDS);
   const [selectedFriend, setSelectedFriend] = useState<FriendItem>(INITIAL_FRIENDS[0]);
   const [addCodeInput, setAddCodeInput] = useState('');
@@ -223,6 +225,23 @@ export const SocialPage: React.FC = () => {
               onChange={(e) => setRoomCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
               className="w-12 text-center bg-white dark:bg-slate-900 rounded-md px-1 py-0.5 text-duo-orange font-black"
             />
+            <button
+              onClick={() => setRoomCode(String(Math.floor(1000 + Math.random() * 9000)))}
+              title="随机生成新房间号"
+              className="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 text-[11px] hover:text-duo-blue"
+            >
+              🎲
+            </button>
+            <button
+              onClick={() => {
+                navigator.clipboard?.writeText(roomCode);
+                showToast(`房间号 ${roomCode} 已复制，发给好友一起输入即可联机！`);
+              }}
+              title="复制房间号"
+              className="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 text-[11px] hover:text-duo-green"
+            >
+              📋
+            </button>
           </div>
           <button
             onClick={() => setShowAuth(true)}

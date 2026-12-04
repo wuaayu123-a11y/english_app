@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Volume2, Plus, Check, Sparkles, BookOpen, Gauge } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -11,6 +11,36 @@ export const WordGrammarDrawer: React.FC = () => {
   const [accent, setAccent] = useState<AccentType>('en-US');
   const [slowMode, setSlowMode] = useState(false);
   const [addedToast, setAddedToast] = useState(false);
+  const [liveDict, setLiveDict] = useState<{
+    phonetic?: string;
+    definition?: string;
+    example?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setLiveDict(null);
+    if (!drawer.open || drawer.mode !== 'word' || !drawer.word) return;
+    const clean = drawer.word.toLowerCase().replace(/[^a-z'-]/g, '');
+    if (!clean) return;
+    let cancelled = false;
+    fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(clean)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !Array.isArray(data) || !data[0]) return;
+        const entry = data[0];
+        const firstMeaning = entry.meanings?.[0];
+        const firstDef = firstMeaning?.definitions?.[0];
+        setLiveDict({
+          phonetic: entry.phonetic || entry.phonetics?.find((p: { text?: string }) => p.text)?.text,
+          definition: firstDef?.definition,
+          example: firstDef?.example,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [drawer.open, drawer.mode, drawer.word]);
 
   if (!drawer.open) return null;
 
@@ -113,7 +143,7 @@ export const WordGrammarDrawer: React.FC = () => {
                       {morph.word}
                     </h3>
                     <span className="text-sm font-mono text-slate-500 dark:text-slate-400">
-                      {morph.phonetic}
+                      {liveDict?.phonetic || morph.phonetic}
                     </span>
                     <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-sky-100 dark:bg-sky-900/50 text-duo-blue">
                       {morph.pos}
@@ -122,6 +152,16 @@ export const WordGrammarDrawer: React.FC = () => {
                   <p className="mt-1.5 text-base font-bold text-slate-700 dark:text-slate-200">
                     {morph.meaning}
                   </p>
+                  {liveDict?.definition && (
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      📖 英解：{liveDict.definition}
+                      {liveDict.example && (
+                        <span className="block italic mt-0.5 text-duo-blue">
+                          e.g. "{liveDict.example}"
+                        </span>
+                      )}
+                    </p>
+                  )}
                 </div>
 
                 {/* 英美音 + 0.75x 慢速 */}
