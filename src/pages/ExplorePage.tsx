@@ -45,6 +45,7 @@ export const ExplorePage: React.FC = () => {
   const [rate, setRate] = useState<0.75 | 1.0 | 1.25>(1.0);
   const [loopLine, setLoopLine] = useState(false);
   const [shadowingMode, setShadowingMode] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
 
   // 文章阅读器状态
   const [articleVersion, setArticleVersion] = useState<'simple' | 'original'>('simple');
@@ -207,9 +208,40 @@ export const ExplorePage: React.FC = () => {
       {/* 正在精听的视频播放器（含真实视频画面 + 底部电影字幕叠加） */}
       {activeVideo && catFilter !== 'article' && (
         <section className="duo-card overflow-hidden">
-          {/* 16:9 影院级视频播放区 */}
-          <div className="relative bg-slate-950 aspect-video w-full overflow-hidden">
-            {activeVideo.videoUrl ? (
+          {/* 16:9 影院级视频播放区（动态剧场舞台 + 真实视频无缝加载） */}
+          <div
+            onClick={togglePlayVideo}
+            className="relative bg-slate-950 aspect-video w-full overflow-hidden cursor-pointer"
+          >
+            {/* 零网络依赖彩色动态剧场舞台（视频未就绪时自动显示，绝不黑屏） */}
+            <div
+              className={`absolute inset-0 bg-gradient-to-br ${activeVideo.accentColor} flex flex-col items-center justify-center p-4 transition-opacity duration-500 ${
+                videoReady ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              }`}
+            >
+              <div className={`text-5xl sm:text-6xl mb-2 transition-transform duration-300 ${isPlaying ? 'scale-110 animate-bounce' : ''}`}>
+                {activeVideo.coverEmoji}
+              </div>
+              <div className="text-white/95 font-black text-xs sm:text-sm tracking-wide">
+                {activeVideo.subtitle}
+              </div>
+              {/* 动态声波条 */}
+              <div className="flex items-end gap-1 h-6 mt-2.5">
+                {[0.4, 0.9, 0.6, 1, 0.5, 0.85, 0.45, 0.75, 0.55].map((h, i) => (
+                  <span
+                    key={i}
+                    className={`w-1.5 rounded-full bg-white/85 transition-all duration-300 ${
+                      isPlaying ? 'animate-pulse' : 'opacity-50'
+                    }`}
+                    style={{
+                      height: isPlaying ? `${Math.round(((h + ((currentLineIdx + i) % 3) * 0.15) % 1) * 20 + 6)}px` : '6px',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {activeVideo.videoUrl && (
               <video
                 ref={videoRef}
                 key={activeVideo.id}
@@ -217,13 +249,12 @@ export const ExplorePage: React.FC = () => {
                 muted
                 loop
                 playsInline
-                onClick={togglePlayVideo}
-                className="w-full h-full object-cover cursor-pointer"
+                onCanPlay={() => setVideoReady(true)}
+                onError={() => setVideoReady(false)}
+                className={`w-full h-full object-cover transition-opacity duration-500 ${
+                  videoReady ? 'opacity-100' : 'opacity-0'
+                }`}
               />
-            ) : (
-              <div className={`w-full h-full bg-gradient-to-br ${activeVideo.accentColor} flex items-center justify-center text-6xl`}>
-                {activeVideo.coverEmoji}
-              </div>
             )}
 
             {/* 顶部信息角标 */}
@@ -378,6 +409,7 @@ export const ExplorePage: React.FC = () => {
                 onClick={() => {
                   stopSpeaking();
                   setIsPlaying(false);
+                  setVideoReady(false);
                   setActiveVideo(v);
                   setActiveArticle(null);
                   setCurrentLineIdx(0);
